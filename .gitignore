@@ -1,0 +1,9 @@
+build*/
+bin/
+*.exe
+*.obj
+.vs/
+*.user
+*.tmp
+*.db
+~$*
