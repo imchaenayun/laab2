@@ -3,11 +3,14 @@
 #include <sstream>
 
 SIGN input() {
-    Text line = ask(L"Фамилия Имя Знак ДД.ММ.ГГГГ");
+    wcout << L"Введите фамилию, имя, знак зодиака и дату рождения.\n"
+          << L"Например, Орлов Иван Овен 01.04.2003\n";
+    Text line = ask(L"Данные");
     std::wistringstream in(line);
     SIGN person;
     if (!(in >> person))
-        throw std::invalid_argument("Проверьте поля и формат даты.");
+        throw std::invalid_argument(
+            "Введите данные по образцу «Орлов Иван Овен 01.04.2003».");
     return person;
 }
 
@@ -15,7 +18,7 @@ void command(Register& list, int key) {
     if (key == 1) {
         int i = number(L"Позиция до сортировки", 1, list.size()+1) - 1;
         list.insert(i, input());
-        wcout << L"Запись добавлена. Список упорядочен по датам.\n";
+        wcout << L"Запись добавлена.\n";
     } else if (key == 2) {
         if (!list.size()) wcout << L"Список пуст.\n";
         for (int i = 0; i < list.size(); ++i)
@@ -24,15 +27,15 @@ void command(Register& list, int key) {
         int i = number(L"Номер записи", 1, list.size()) - 1;
         wcout << list[i] << L"\nВведите новые данные.\n";
         list.replace(i, input());
-        wcout << L"Запись изменена. Проверьте порядок дат.\n";
+        wcout << L"Запись изменена.\n";
     } else if (key == 4) {
         list.erase(number(L"Номер записи", 1, list.size()) - 1);
         wcout << L"Запись удалена.\n";
     } else if (key == 5) {
         if (!list.find(ask(L"Фамилия"), wcout))
-            wcout << L"Такая фамилия не найдена.\n";
+            wcout << L"В списке нет людей с такой фамилией.\n";
     } else {
-        fs::path file(ask(L"Имя файла UTF-8"));
+        fs::path file(ask(L"Путь к текстовому файлу (UTF-8)"));
         size_t hits;
         Text word = longest(readText(file), hits);
         if (!hits) wcout << L"В файле нет слов.\n";

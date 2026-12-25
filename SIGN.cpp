@@ -43,14 +43,15 @@ void SIGN::setSign(const Text& s) {
             return;
         }
     }
-    throw std::invalid_argument("Такого знака зодиака нет.");
+    throw std::invalid_argument("Проверьте название знака зодиака.");
 }
 
 void SIGN::setBirth(int d, int m, int y) {
     bool leap = y % 400 == 0 || (y % 4 == 0 && y % 100 != 0);
     int days[] = {31, 28+leap, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
     if (y < 1 || y > 9999 || m < 1 || m > 12 || d < 1 || d > days[m-1])
-        throw std::invalid_argument("Такой даты в календаре нет.");
+        throw std::invalid_argument(
+            "Такой даты нет. Проверьте день, месяц и год.");
     birth[0] = d;
     birth[1] = m;
     birth[2] = y;

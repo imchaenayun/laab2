@@ -6,7 +6,9 @@ Register::Register() : capacity(0) {
 }
 
 Register::Register(int reserve) : capacity(reserve) {
-    if (reserve < 0) throw std::invalid_argument("Отрицательный размер.");
+    if (reserve < 0)
+        throw std::invalid_argument(
+            "Размер списка не может быть отрицательным.");
     data = std::make_unique<Ptr[]>(capacity);
     trace(L"Register", L"конструктор с параметрами", this);
 }
@@ -33,7 +35,7 @@ int Register::size() const { return count; }
 
 void Register::check(int i) const {
     if (i < 0 || i >= count)
-        throw std::out_of_range("Запись не найдена.");
+        throw std::out_of_range("В списке нет записи с таким номером.");
 }
 
 const SIGN& Register::operator[](int i) const {
@@ -55,11 +57,12 @@ void Register::reorder(int i) {
 
 void Register::insert(int i, const SIGN& value) {
     if (i < 0 || i > count)
-        throw std::out_of_range("Неверная позиция.");
+        throw std::out_of_range("Такой позиции в списке нет.");
     auto item = std::make_unique<SIGN>(value);
     if (count == capacity) {
         if (capacity > INT_MAX / 2)
-            throw std::length_error("Слишком много записей.");
+            throw std::length_error(
+                "Список заполнен. Удалите ненужные записи.");
         int n = capacity ? 2 * capacity : 1;
         auto next = std::make_unique<Ptr[]>(n);
         for (int j = 0; j < count; ++j) next[j] = std::move(data[j]);

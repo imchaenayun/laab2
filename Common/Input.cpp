@@ -3,6 +3,8 @@
 #include <sstream>
 #include <locale>
 #include <cstdio>
+#include <climits>
+#include <cstdint>
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
@@ -13,22 +15,37 @@
 #include <codecvt>
 #endif
 
+#ifdef _WIN32
+static void checkFileSize(std::uintmax_t bytes) {
+    if (bytes > INT_MAX)
+        throw std::length_error(
+            "Файл слишком большой. Выберите файл меньше 2 ГБ.");
+}
+
+static void checkTextLength(size_t length) {
+    if (length > INT_MAX)
+        throw std::length_error(
+            "Текст слишком длинный. Сократите его и попробуйте снова.");
+}
+#endif
+
 static Text decode(const std::string& raw) {
     if (raw.empty()) return {};
 #ifdef _WIN32
-    if (raw.size() > INT_MAX) throw std::length_error("Файл велик.");
+    checkFileSize(raw.size());
     int n = static_cast<int>(raw.size());
     Text s(n, L' ');
     int len = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS,
                                   raw.data(), n, s.data(), n);
-    if (!len) throw std::range_error("Ошибка UTF-8.");
+    if (!len)
+        throw std::range_error("Не удалось прочитать текст в UTF-8.");
     s.resize(len);
     return s;
 #else
     std::wstring_convert<std::codecvt_utf8<wchar_t>> conv;
     auto s = conv.from_bytes(raw);
     if (conv.converted() != raw.size())
-        throw std::range_error("Ошибка UTF-8.");
+        throw std::range_error("Не удалось прочитать текст в UTF-8.");
     return s;
 #endif
 }
@@ -36,15 +53,16 @@ static Text decode(const std::string& raw) {
 static std::string encode(const Text& s) {
     if (s.empty()) return {};
 #ifdef _WIN32
-    if (s.size() > INT_MAX) throw std::length_error("Текст велик.");
+    checkTextLength(s.size());
     int n = static_cast<int>(s.size());
     int len = WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS,
                                   s.data(), n, nullptr, 0, nullptr, nullptr);
-    if (!len) throw std::range_error("Ошибка UTF-8.");
+    if (!len)
+        throw std::range_error("Не удалось сохранить текст в UTF-8.");
     std::string bytes(len, ' ');
     if (!WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS,
                             s.data(), n, bytes.data(), len, nullptr, nullptr))
-        throw std::range_error("Ошибка UTF-8.");
+        throw std::range_error("Не удалось сохранить текст в UTF-8.");
     return bytes;
 #else
     return std::wstring_convert<std::codecvt_utf8<wchar_t>>().to_bytes(s);
@@ -76,8 +94,11 @@ Text trim(const Text& s) {
 
 Text checked(const Text& s) {
     Text t = trim(s);
-    if (t.empty() || t.find_first_of(L"\r\n") != Text::npos)
-        throw std::invalid_argument("Заполните поле одной строкой.");
+    if (t.empty())
+        throw std::invalid_argument("Заполните это поле.");
+    if (t.find_first_of(L"\r\n") != Text::npos)
+        throw std::invalid_argument(
+            "Введите весь текст в одну строку.");
     return t;
 }
 
@@ -93,16 +114,24 @@ int parseInt(const Text& s, int low, int high) {
     int value;
     std::wistringstream in(s);
     if (!(in >> value) || !(in >> std::ws).eof()
-        || value < low || value > high)
-        throw std::invalid_argument("Недопустимое целое число.");
+        || value < low || value > high) {
+        if (low == 1 && high == INT_MAX)
+            throw std::invalid_argument(
+                "Введите целое число больше нуля.");
+        if (low == high)
+            throw std::invalid_argument(
+                "Введите " + std::to_string(low) + ".");
+        throw std::invalid_argument("Введите целое число от " +
+            std::to_string(low) + " до " + std::to_string(high) + ".");
+    }
     return value;
 }
 
 int number(const Text& label, int low, int high) {
     if (high < low) throw std::out_of_range("Список пуст.");
-    Text range = L" (" + std::to_wstring(low) + L".." +
-                 std::to_wstring(high) + L")";
-    return parseInt(ask(label + range), low, high);
+    Text range = low == high ? std::to_wstring(low)
+        : L"от " + std::to_wstring(low) + L" до " + std::to_wstring(high);
+    return parseInt(ask(label + L" (" + range + L")"), low, high);
 }
 
 Text lower(Text s) {
@@ -117,32 +146,42 @@ Text lower(Text s) {
 Text readText(const fs::path& path) {
     std::ifstream in(path, std::ios::binary);
     if (!in || !fs::is_regular_file(path))
-        throw std::runtime_error("Не удалось открыть файл.");
+        throw std::runtime_error(
+            "Не удалось открыть файл. Проверьте путь.");
+#ifdef _WIN32
+    checkFileSize(fs::file_size(path));
+#endif
     std::ostringstream bytes;
     bytes << in.rdbuf();
-    if (in.bad()) throw std::runtime_error("Ошибка чтения.");
+    if (in.bad())
+        throw std::runtime_error("Не удалось прочитать файл.");
     auto raw = bytes.str();
     if (raw.compare(0, 3, "\xef\xbb\xbf") == 0) raw.erase(0, 3);
     try {
         return decode(raw);
     } catch (const std::range_error&) {}
-    throw std::runtime_error("Проверьте кодировку файла. Нужна UTF-8.");
+    throw std::runtime_error(
+        "Сохраните файл в кодировке UTF-8 и откройте его снова.");
 }
 
 void writeText(const fs::path& path, const Text& data) {
     auto bytes = encode(data);
     std::ofstream out(path, std::ios::binary);
-    if (!out) throw std::runtime_error("Файл недоступен для записи.");
+    if (!out)
+        throw std::runtime_error(
+            "Не удалось сохранить файл. Проверьте путь и "
+            "права на запись.");
     out << bytes;
     out.close();
-    if (!out) throw std::runtime_error("Ошибка записи файла.");
+    if (!out)
+        throw std::runtime_error("Не удалось записать файл целиком.");
 }
 
 void error(const std::exception& e) {
     try {
         auto message = decode(e.what());
-        wcout << L"\nОшибка. " << message << L'\n';
+        wcout << L'\n' << message << L'\n';
     } catch (const std::range_error&) {
-        wcout << L"\nНе удалось выполнить операцию.\n";
+        wcout << L"\nНе удалось выполнить команду.\n";
     }
 }
